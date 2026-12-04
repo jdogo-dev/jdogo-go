@@ -199,3 +199,41 @@ func TestObject(t *testing.T) {
 		t.Errorf("the zero Object is usable")
 	}
 }
+
+// Column choices that match the Java codec byte for byte (expected strings are Java's own output): a letter
+// before a prefix digit is one UTF-16 unit (never half of 𝐀), the digit is any Unicode Nd ('٣', not '²'), a
+// no-break space is not whitespace, and a non-empty value costs at least one token.
+func TestColumnChoicesMatchJava(t *testing.T) {
+	cases := []struct {
+		col  []string
+		want string
+	}{
+		{[]string{"𝐀1", "𝐀2", "𝐀3"}, "@c\n𝐀1\n𝐀2\n𝐀3"},
+		{[]string{"ab٣", "ab٤", "ab٥"}, "@c^ab\n٣\n٤\n٥"},
+		{[]string{"xé²1", "xé²2", "xé²3"}, "@c\nxé²1\nxé²2\nxé²3"},
+		{[]string{"é-", "é-", "é-\u00a0"}, "@c^é-\n\"\"\n\"\"\n\u00a0"},
+		{[]string{" é_", " é_", " ", " "}, "@c@\" é_\";\" \"\n0\n0\n1\n1"},
+	}
+	for _, c := range cases {
+		rows := make([]any, len(c.col))
+		for i, s := range c.col {
+			rows[i] = map[string]any{"c": s}
+		}
+		got, err := Encode(rows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != c.want {
+			t.Errorf("%q: got %q, want %q", c.col, got, c.want)
+		}
+		back, err := Decode(got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bj, _ := json.Marshal(back)
+		rj, _ := json.Marshal(rows)
+		if string(bj) != string(rj) {
+			t.Errorf("%q: decoded %s", c.col, bj)
+		}
+	}
+}

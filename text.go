@@ -225,7 +225,8 @@ func writeKey(k string) string {
 // ------------------------------------------------------------------ token estimate
 
 // tokenEstimate is the Java codec's calibrated token estimate over UTF-16 units: a run of ASCII digits
-// costs 1 per 3, a run of letters 1 per 4 (at least 1), whitespace nothing, any other unit 1.
+// costs 1 per 3, a run of letters 1 per 4 (at least 1), whitespace nothing, any other unit 1; a
+// non-empty value costs at least 1 in all.
 func tokenEstimate(s string) int {
 	tokens := 0
 	i, n := 0, len(s)
@@ -266,7 +267,10 @@ func tokenEstimate(s string) int {
 			i += size
 		}
 	}
-	return tokens
+	if n == 0 {
+		return 0
+	}
+	return max(1, tokens) // as Java: a non-empty value costs at least one token (a lone space too)
 }
 
 // ------------------------------------------------------------------ affixes
