@@ -240,19 +240,23 @@ func TestTimeVectors(t *testing.T) {
 	}
 }
 
-// TestReadEdgeCases reads 80 inputs aimed at the 1.x and old typed readers, escapes, every document kind
-// and the reader's errors. Expected values are what the Python and TypeScript SDKs read
-// (testdata/read_edge_cases.json, generated from them).
+// TestReadEdgeCases reads the shared reader edge cases (spec fixtures/read_edge_cases.json: 1.x text, escapes,
+// every document kind, CRLF, malformed input), then testdata/read_edge_cases_extra.json: cases where the spec
+// leaves the result open and this SDK reads as Python and TypeScript do (typed text, 1.x details, 1e-400).
 func TestReadEdgeCases(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("testdata", "read_edge_cases.json"))
+	extra, err := os.ReadFile(filepath.Join("testdata", "read_edge_cases_extra.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := FromJSON(data)
+	local, err := FromJSON(extra)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range cases(f, "cases") {
+	all := append(cases(fixture(t, "read_edge_cases.json"), "cases"), cases(local, "cases")...)
+	if len(all) < 80 {
+		t.Fatalf("expected 80 cases, got %d", len(all))
+	}
+	for _, c := range all {
 		name := str(c, "name")
 		got, err := Read(str(c, "text"))
 		if get(c, "error") == true {
