@@ -272,3 +272,40 @@ func TestReadEdgeCases(t *testing.T) {
 		checkEqual(t, name, get(c, "expected"), got)
 	}
 }
+
+// TestRoundTripVectors: spec 2.3 section 7 (round_trip_vectors.json). Every SDK writes each value byte for byte
+// and reads it back.
+func TestRoundTripVectors(t *testing.T) {
+	f := fixture(t, "round_trip_vectors.json")
+	for _, c := range cases(f, "encode") {
+		name, value := str(c, "name"), get(c, "value")
+		var text string
+		var err error
+		switch str(c, "mode") {
+		case "compact":
+			text, err = Encode(value)
+		case "readable":
+			text, err = EncodeReadable(value)
+		default:
+			text, err = EncodeValue(value)
+		}
+		if err != nil || text != str(c, "expected") {
+			t.Errorf("%s: want %q, got %q (%v)", name, str(c, "expected"), text, err)
+			continue
+		}
+		back, err := Read(text)
+		if err != nil {
+			t.Errorf("%s: read back: %v", name, err)
+			continue
+		}
+		checkEqual(t, name+" (read back)", value, back)
+	}
+	for _, c := range cases(f, "decode") {
+		got, err := Read(str(c, "text"))
+		if err != nil {
+			t.Errorf("%s: %v", str(c, "name"), err)
+			continue
+		}
+		checkEqual(t, str(c, "name"), get(c, "expected"), got)
+	}
+}
