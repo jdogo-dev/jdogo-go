@@ -16,7 +16,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/jdogo-dev/jdogo-go/v2"
+	"github.com/jdogo-dev/jdogo-go/v3"
 )
 
 var sink any

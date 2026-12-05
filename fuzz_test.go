@@ -15,7 +15,7 @@ func FuzzRead(f *testing.F) {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, text string) {
-		v, err := Read(text)
+		v, err := Decode(text)
 		if err != nil {
 			return
 		}
