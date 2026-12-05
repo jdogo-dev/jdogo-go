@@ -714,7 +714,7 @@ func writeHybridScalar(v any) string {
 		if wholeUnder1e15(x) {
 			return strconv.FormatInt(int64(x), 10)
 		}
-		return dropLeadingZero(javaDouble(x))
+		return javaDouble(x) // readable output keeps the leading zero (spec 2.1 rule 5.6): ".5" would read back as text here
 	}
 	s := v.(string)
 	bare := s != "" && s != "~" && s != "true" && s != "false" && !numberToken.MatchString(s) && s[0] != '{' && s[0] != '['
