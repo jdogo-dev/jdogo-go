@@ -9,7 +9,10 @@
 //		jdogo.NewObject("id", 2, "name", "Bo", "city", "Oslo"),
 //	}
 //	text, _ := jdogo.Encode(rows) // "@id,name,city\n1,Ana,Paris\n2,Bo,Oslo"
-//	back, _ := jdogo.Read(text)   // the same rows
+//	back, _ := jdogo.Decode(text) // the same rows
+//
+// The 3.0 names are the same in every JDogo SDK: Encode with a mode (WithMode(ModeReadable),
+// WithMode(ModeTyped)) and Decode, which reads compact, readable and typed text, any JSON, and JDogo 1.x.
 //
 // Decoded values use this model: nil, bool, string, int64, *big.Int (integers beyond 64 bits),
 // float64, []any and *Object (an object that keeps its key order). The encoders also accept Go
@@ -18,6 +21,8 @@ package jdogo
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -34,32 +39,87 @@ const (
 
 // ------------------------------------------------------------------ writing
 
-// EncodeOption configures Encode and EncodeTyped.
+// EncodeOption configures Encode.
 type EncodeOption func(*encodeConfig)
 
-type encodeConfig struct{ timeDeltas bool }
+type encodeConfig struct {
+	timeDeltas bool
+	mode       Mode
+}
+
+// Mode is the form Encode writes, the same three in every JDogo SDK.
+type Mode int
+
+const (
+	// ModeCompact is the smallest lossless text (the default).
+	ModeCompact Mode = iota
+	// ModeReadable writes full key names and values, for logs and prompts (EncodeReadable).
+	ModeReadable
+	// ModeTyped writes the compact text after a '!JDOGO/2 @doc' line.
+	ModeTyped
+)
+
+func (m Mode) String() string {
+	switch m {
+	case ModeCompact:
+		return "compact"
+	case ModeReadable:
+		return "readable"
+	case ModeTyped:
+		return "typed"
+	}
+	return fmt.Sprintf("Mode(%d)", int(m))
+}
+
+// WithMode picks the form Encode writes: ModeCompact (default), ModeReadable or ModeTyped.
+func WithMode(m Mode) EncodeOption { return func(c *encodeConfig) { c.mode = m } }
 
 // WithTimeDeltas writes columns of canonical UTC timestamps ('2026-11-01T08:05:51Z', or with exactly
-// three fraction digits) as '+t' / '+t3' differences (spec 2.2). Readers that only know spec 2.1
-// reject such documents, so turn it on once every reader is on 2.2.
+// three fraction digits) as '+t' / '+t3' differences (spec 2.2), in ModeCompact only. Readers that only
+// know spec 2.1 reject such documents, so turn it on once every reader is on 2.2.
 func WithTimeDeltas() EncodeOption { return func(c *encodeConfig) { c.timeDeltas = true } }
 
-// Encode returns the compact JDogo document for v: the lossless default format, the same bytes the
-// other SDKs write. Read or Decode gives the value back.
+// ErrInvalidArgument is wrapped by the errors Encode returns for an invalid option: an unknown Mode, or
+// WithTimeDeltas outside ModeCompact.
+var ErrInvalidArgument = errors.New("jdogo: invalid argument")
+
+// Encode returns the JDogo text for v, by default the compact document: the lossless default format,
+// the same bytes the other SDKs write. WithMode(ModeReadable) and WithMode(ModeTyped) pick the other
+// forms. Decode gives the value back.
 func Encode(v any, opts ...EncodeOption) (string, error) {
 	var cfg encodeConfig
 	for _, o := range opts {
 		o(&cfg)
 	}
+	switch cfg.mode {
+	case ModeCompact:
+	case ModeReadable, ModeTyped:
+		if cfg.timeDeltas {
+			return "", fmt.Errorf("%w: WithTimeDeltas works with ModeCompact only", ErrInvalidArgument)
+		}
+	default:
+		return "", fmt.Errorf("%w: unknown mode %v: use ModeCompact, ModeReadable or ModeTyped", ErrInvalidArgument, cfg.mode)
+	}
 	n, err := normalize(v, 0, MaxDepth)
 	if err != nil {
 		return "", err
+	}
+	switch cfg.mode {
+	case ModeReadable:
+		return encodeReadable(n, "", false), nil
+	case ModeTyped:
+		if v == nil {
+			return typedV1Header + "\nnull", nil
+		}
+		return typedDocMarker + "\n" + encodeCompact(n, false), nil
 	}
 	return encodeCompact(n, cfg.timeDeltas), nil
 }
 
 // EncodeTyped returns typed JDogo: the line '!JDOGO/2 @doc' followed by the compact document. null is
 // written as '!JDOGO/2 @mode TYPED' and a line 'null', as Java writes it.
+//
+// Deprecated: use Encode(v, WithMode(ModeTyped)). Kept until 3.1.
 func EncodeTyped(v any, opts ...EncodeOption) (string, error) {
 	text, err := Encode(v, opts...)
 	if err != nil {
@@ -119,10 +179,18 @@ func EncodeReadable(v any, opts ...ReadableOption) (string, error) {
 // DecodeOption configures Decode and Read.
 type DecodeOption func(*decodeConfig)
 
-type decodeConfig struct{ maxDepth, maxCollection int }
+type decodeConfig struct {
+	maxDepth, maxCollection int
+	documentOnly            bool
+}
 
 // WithMaxDepth changes how deeply a document may nest (default MaxDepth).
 func WithMaxDepth(n int) DecodeOption { return func(c *decodeConfig) { c.maxDepth = n } }
+
+// DocumentOnly makes Decode read compact and readable documents and JSON only, as Decode did in 2.x:
+// typed ('!JDOGO/2') and JDogo 1.x text return a *SyntaxError instead of being read. Use it for input
+// that must be a document.
+func DocumentOnly() DecodeOption { return func(c *decodeConfig) { c.documentOnly = true } }
 
 // WithMaxCollection changes how many items one list or table may hold (default MaxCollection).
 func WithMaxCollection(n int) DecodeOption { return func(c *decodeConfig) { c.maxCollection = n } }
@@ -135,19 +203,15 @@ func decodeLimits(opts []DecodeOption) decodeConfig {
 	return cfg
 }
 
-// Decode reads a JDogo document, which includes any JSON text. Empty or whitespace-only text reads as
-// nil. Text that is not a valid document returns a *SyntaxError; Decode never falls back to a looser
-// reading. Use Read to also accept typed JDogo and text written by JDogo 1.x.
+// Decode reads JDogo text, the same in every JDogo SDK: compact, readable and typed ('!JDOGO/2') text,
+// any JSON, and text written by JDogo 1.x when it is not a valid document and carries a 1.x marker
+// (spec 2.1 section 10). A byte-order mark is ignored and empty or whitespace-only text reads as nil.
+// Invalid text returns a *SyntaxError, a limit a *LimitError; Decode never makes up values.
 func Decode(text string, opts ...DecodeOption) (any, error) {
 	cfg := decodeLimits(opts)
-	return decodeDocument(text, cfg.maxDepth, cfg.maxCollection)
-}
-
-// Read is the default reader (spec 2.1 section 10): it ignores a byte-order mark, reads typed JDogo
-// ('!JDOGO/2') and documents, and reads text as JDogo 1.x only when it is not a valid document and
-// carries a 1.x marker. Anything else that does not parse returns the document reader's error.
-func Read(text string, opts ...DecodeOption) (any, error) {
-	cfg := decodeLimits(opts)
+	if cfg.documentOnly {
+		return decodeDocument(text, cfg.maxDepth, cfg.maxCollection)
+	}
 	text = strings.TrimPrefix(validText(text), "\uFEFF")
 	legacy := legacyReader{maxDepth: cfg.maxDepth, maxCollection: cfg.maxCollection}
 	if strings.HasPrefix(strings.TrimSpace(text), "!JDOGO/2") {
@@ -160,10 +224,15 @@ func Read(text string, opts ...DecodeOption) (any, error) {
 	return v, err
 }
 
+// Read is Decode.
+//
+// Deprecated: use Decode, which reads the same text since 3.0. Kept until 3.1.
+func Read(text string, opts ...DecodeOption) (any, error) { return Decode(text, opts...) }
+
 // Unmarshal reads text as Read does and stores the result in the value out points to, as
 // json.Unmarshal would store the equivalent JSON (so struct tags apply).
 func Unmarshal(text string, out any, opts ...DecodeOption) error {
-	v, err := Read(text, opts...)
+	v, err := Decode(text, opts...)
 	if err != nil {
 		return err
 	}

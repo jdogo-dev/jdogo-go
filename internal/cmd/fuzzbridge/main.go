@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jdogo-dev/jdogo-go/v2"
+	"github.com/jdogo-dev/jdogo-go/v3"
 )
 
 type result struct {
@@ -68,7 +68,7 @@ func run(mode string, item *string) (r result) {
 	case "encode", "timeencode", "typedencode", "reencode":
 		var v any
 		if mode == "reencode" {
-			v, err = jdogo.Decode(*item)
+			v, err = jdogo.Decode(*item, jdogo.DocumentOnly())
 		} else {
 			v, err = jdogo.FromJSON([]byte(*item))
 		}
@@ -79,7 +79,7 @@ func run(mode string, item *string) (r result) {
 		case "timeencode":
 			text, err = jdogo.Encode(v, jdogo.WithTimeDeltas())
 		case "typedencode":
-			text, err = jdogo.EncodeTyped(v)
+			text, err = jdogo.Encode(v, jdogo.WithMode(jdogo.ModeTyped))
 		default:
 			text, err = jdogo.Encode(v)
 		}
@@ -89,10 +89,10 @@ func run(mode string, item *string) (r result) {
 		return result{OK: true, Text: &text}
 	case "decode", "typeddecode", "legacydecode":
 		var v any
-		if mode == "decode" {
-			v, err = jdogo.Decode(*item)
+		if mode == "decode" { // the document reader, as the other SDKs' bridges use
+			v, err = jdogo.Decode(*item, jdogo.DocumentOnly())
 		} else {
-			v, err = jdogo.Read(*item)
+			v, err = jdogo.Decode(*item)
 		}
 		if err != nil {
 			return failure(err)
