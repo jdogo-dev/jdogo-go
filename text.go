@@ -95,7 +95,9 @@ func needsQuoteValue(s string, inWrap, top bool) bool {
 	if s == "" || edgeSpace(s) {
 		return true
 	}
-	if top && s[0] == '@' {
+	// At the top level, text a reader would take for something else (spec 2.3 rule 7.3): a document header,
+	// a byte-order mark (every reader drops it) or the typed marker.
+	if top && (s[0] == '@' || strings.HasPrefix(s, "\uFEFF") || strings.HasPrefix(s, "!JDOGO/")) {
 		return true
 	}
 	for _, c := range s {

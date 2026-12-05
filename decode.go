@@ -677,7 +677,8 @@ func (c *cursor) readHybridScalar(denseCell bool) any {
 		return c.parseQuoted()
 	}
 	if !denseCell && (ch == '{' || ch == '[') {
-		return c.parseValue(false, false)
+		// Ends at the bracket: the space after it separates the next field (spec 2.3 rule 7.1).
+		return c.parseValueRaw(false)
 	}
 	start := c.p
 	for !c.eof() {

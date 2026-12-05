@@ -501,7 +501,11 @@ func writeReadableLeaf(f *field, v any, inWrap bool) string {
 		if len(f.prefix)+len(f.suffix) > len(s) {
 			return writeRawString(s, inWrap)
 		}
-		return writeRawString(s[len(f.prefix):len(s)-len(f.suffix)], inWrap)
+		mid := s[len(f.prefix) : len(s)-len(f.suffix)]
+		if strings.HasPrefix(mid, "~") || strings.HasPrefix(mid, "^") {
+			return quote(mid) // a bare leading '~' or '^' reads as null or ditto (spec 2.3 rule 7.2)
+		}
+		return writeRawString(mid, inWrap)
 	}
 	if x, ok := v.(float64); ok && f.trimIntegral && !math.IsInf(x, 0) && wholeUnder1e15(x) && !(x == 0 && math.Signbit(x)) {
 		return strconv.FormatInt(int64(x), 10)
@@ -714,7 +718,7 @@ func writeHybridScalar(v any) string {
 		if wholeUnder1e15(x) {
 			return strconv.FormatInt(int64(x), 10)
 		}
-		return javaDouble(x) // readable output keeps the leading zero (spec 2.1 rule 5.6): ".5" would read back as text here
+		return javaDouble(x) // a fraction keeps its leading zero: 0.5 reads as a number (spec 2.3 rule 7.4)
 	}
 	s := v.(string)
 	bare := s != "" && s != "~" && s != "true" && s != "false" && !numberToken.MatchString(s) && s[0] != '{' && s[0] != '['
