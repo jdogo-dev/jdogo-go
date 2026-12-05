@@ -3,7 +3,7 @@ package jdogo_test
 import (
 	"fmt"
 
-	"github.com/jdogo-dev/jdogo-go/v2"
+	"github.com/jdogo-dev/jdogo-go/v3"
 )
 
 type Order struct {
@@ -44,8 +44,8 @@ func ExampleEncode_table() {
 	// 1,Customer 5,pending,45
 }
 
-func ExampleRead() {
-	v, _ := jdogo.Read("@id,name\n1,Ana\n2,Bo")
+func ExampleDecode() {
+	v, _ := jdogo.Decode("@id,name\n1,Ana\n2,Bo")
 	for _, row := range v.([]any) {
 		name, _ := row.(*jdogo.Object).Get("name")
 		fmt.Println(name)
