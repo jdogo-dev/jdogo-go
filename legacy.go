@@ -41,6 +41,7 @@ func looksV1(text string) bool {
 type legacyReader struct {
 	maxDepth      int
 	maxCollection int
+	maxExpansion  int64
 }
 
 func (r legacyReader) checkSize(n int) error {
@@ -80,7 +81,7 @@ func (r legacyReader) decodeV1(text string) (any, error) {
 		pipes = pipes || strings.Contains(l, "|")
 	}
 	if !pipes {
-		if v, err := decodeDocument(s, r.maxDepth, r.maxCollection); err == nil {
+		if v, err := decodeDocument(s, r.maxDepth, r.maxCollection, r.maxExpansion); err == nil {
 			return v, nil
 		}
 	}
@@ -270,7 +271,7 @@ func splitEscaped(s string, delim byte) []string {
 func (r legacyReader) decodeTyped(text string) (any, error) {
 	for _, marker := range []string{typedDocMarker + "\n", typedDocMarker + "\r\n"} {
 		if strings.HasPrefix(text, marker) {
-			return decodeDocument(text[len(marker):], r.maxDepth, r.maxCollection)
+			return decodeDocument(text[len(marker):], r.maxDepth, r.maxCollection, r.maxExpansion)
 		}
 	}
 	s := strings.TrimSpace(text)

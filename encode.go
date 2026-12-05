@@ -42,6 +42,13 @@ type field struct {
 	prev    int64
 	hasPrev bool
 	prevVal any
+
+	// Copy sizes (spec 2.3.2 rule 8.1): the text as written of the constant, each dictionary entry, the
+	// prefix plus suffix, and the cell that a '^' repeats.
+	constSize int
+	dictSizes []int
+	affixSize int
+	prevSize  int
 }
 
 func (f *field) reset() {

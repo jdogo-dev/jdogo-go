@@ -1,5 +1,5 @@
 // Package jdogo reads and writes JDogo, a compact, lossless text format for JSON-like data, aimed at
-// LLM prompts and APIs. It implements JDogo spec 2.3.1 and writes the same bytes as the Python,
+// LLM prompts and APIs. It implements JDogo spec 2.3.2 and writes the same bytes as the Python,
 // TypeScript and Java SDKs on every shared conformance vector.
 //
 // A list of objects becomes a table whose structure appears once, in a header:
@@ -27,7 +27,7 @@ import (
 )
 
 // SpecVersion is the JDogo specification this package implements.
-const SpecVersion = "2.3.1"
+const SpecVersion = "2.3.2"
 
 // MaxDepth and MaxCollection are the default limits of the readers, the same in every SDK: documents
 // nested deeper than 64 levels or holding more than 100,000 items in one list are refused. The
@@ -35,6 +35,9 @@ const SpecVersion = "2.3.1"
 const (
 	MaxDepth      = 64
 	MaxCollection = 100_000
+	// MaxExpansion is the default number of characters a document may copy through column constants,
+	// dictionaries, prefixes, suffixes and '^' cells (spec 2.3.2 section 8).
+	MaxExpansion = 50_000_000
 )
 
 // ------------------------------------------------------------------ writing
@@ -81,7 +84,22 @@ func WithTimeDeltas() EncodeOption { return func(c *encodeConfig) { c.timeDeltas
 
 // ErrInvalidArgument is wrapped by the errors Encode returns for an invalid option: an unknown Mode, or
 // WithTimeDeltas outside ModeCompact.
-var ErrInvalidArgument = errors.New("jdogo: invalid argument")
+var ErrInvalidArgument error = &sentinel{"jdogo: invalid argument"}
+
+// ErrJDogo matches, with errors.Is, every error this package returns: a *SyntaxError, a *LimitError and
+// ErrInvalidArgument. ErrSyntax and ErrLimit match one kind.
+var (
+	ErrJDogo  error = &sentinel{"jdogo"}
+	ErrSyntax error = &sentinel{"jdogo: invalid text"}
+	ErrLimit  error = &sentinel{"jdogo: limit exceeded"}
+)
+
+type sentinel struct{ msg string }
+
+func (e *sentinel) Error() string { return e.msg }
+
+// Is makes every sentinel of this package match ErrJDogo too.
+func (e *sentinel) Is(target error) bool { return target == ErrJDogo }
 
 // Encode returns the JDogo text for v, by default the compact document: the lossless default format,
 // the same bytes the other SDKs write. WithMode(ModeReadable) and WithMode(ModeTyped) pick the other
@@ -181,6 +199,7 @@ type DecodeOption func(*decodeConfig)
 
 type decodeConfig struct {
 	maxDepth, maxCollection int
+	maxExpansion            int64
 	documentOnly            bool
 }
 
@@ -195,8 +214,12 @@ func DocumentOnly() DecodeOption { return func(c *decodeConfig) { c.documentOnly
 // WithMaxCollection changes how many items one list or table may hold (default MaxCollection).
 func WithMaxCollection(n int) DecodeOption { return func(c *decodeConfig) { c.maxCollection = n } }
 
+// WithMaxExpansion changes how many characters a document may copy through column constants,
+// dictionaries, prefixes, suffixes and '^' cells (default MaxExpansion, spec 2.3.2 section 8).
+func WithMaxExpansion(n int64) DecodeOption { return func(c *decodeConfig) { c.maxExpansion = n } }
+
 func decodeLimits(opts []DecodeOption) decodeConfig {
-	cfg := decodeConfig{maxDepth: MaxDepth, maxCollection: MaxCollection}
+	cfg := decodeConfig{maxDepth: MaxDepth, maxCollection: MaxCollection, maxExpansion: MaxExpansion}
 	for _, o := range opts {
 		o(&cfg)
 	}
@@ -210,15 +233,16 @@ func decodeLimits(opts []DecodeOption) decodeConfig {
 func Decode(text string, opts ...DecodeOption) (any, error) {
 	cfg := decodeLimits(opts)
 	if cfg.documentOnly {
-		return decodeDocument(text, cfg.maxDepth, cfg.maxCollection)
+		return decodeDocument(text, cfg.maxDepth, cfg.maxCollection, cfg.maxExpansion)
 	}
 	text = strings.TrimPrefix(validText(text), "\uFEFF")
-	legacy := legacyReader{maxDepth: cfg.maxDepth, maxCollection: cfg.maxCollection}
+	legacy := legacyReader{maxDepth: cfg.maxDepth, maxCollection: cfg.maxCollection, maxExpansion: cfg.maxExpansion}
 	if strings.HasPrefix(strings.TrimSpace(text), "!JDOGO/2") {
 		return legacy.decodeTyped(text)
 	}
-	v, err := decodeDocument(text, cfg.maxDepth, cfg.maxCollection)
-	if err != nil && looksV1(text) {
+	v, err := decodeDocument(text, cfg.maxDepth, cfg.maxCollection, cfg.maxExpansion)
+	var syntax *SyntaxError
+	if errors.As(err, &syntax) && looksV1(text) { // a limit is the answer, not a sign of 1.x text
 		return legacy.decodeV1(text)
 	}
 	return v, err
