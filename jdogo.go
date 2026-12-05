@@ -1,5 +1,5 @@
 // Package jdogo reads and writes JDogo, a compact, lossless text format for JSON-like data, aimed at
-// LLM prompts and APIs. It implements JDogo spec 2.3.0 and writes the same bytes as the Python,
+// LLM prompts and APIs. It implements JDogo spec 2.3.1 and writes the same bytes as the Python,
 // TypeScript and Java SDKs on every shared conformance vector.
 //
 // A list of objects becomes a table whose structure appears once, in a header:
@@ -22,7 +22,7 @@ import (
 )
 
 // SpecVersion is the JDogo specification this package implements.
-const SpecVersion = "2.3.0"
+const SpecVersion = "2.3.1"
 
 // MaxDepth and MaxCollection are the default limits of the readers, the same in every SDK: documents
 // nested deeper than 64 levels or holding more than 100,000 items in one list are refused. The
