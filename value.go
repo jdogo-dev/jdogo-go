@@ -386,7 +386,8 @@ func writeJSON(buf *bytes.Buffer, v any) {
 // ------------------------------------------------------------------ equality
 
 // Equal reports whether a and b are the same JSON value: numbers are compared by value (5 and 5.0
-// are equal, as spec 2.1 rule 5.2 says), objects by their keys in order and their values.
+// are equal, as spec 2.1 rule 5.2 says; an integer and a float are equal when the integer rounds to that
+// float), objects by their keys in order and their values.
 func Equal(a, b any) bool {
 	na, err1 := normalize(a, 0, maxJSONDepth)
 	nb, err2 := normalize(b, 0, maxJSONDepth)
@@ -439,6 +440,23 @@ func compareNumbers(a, b any) int {
 	}
 	if fb, ok := b.(float64); ok && math.IsNaN(fb) {
 		return 2
+	}
+	// An integer and a float compare as floats: the float 1.00000000000001e17 is written as the digits
+	// 100000000000001000 (spec 2.3 rule 1.3), which read back as an integer that rounds to that same float.
+	_, fa := a.(float64)
+	_, fb := b.(float64)
+	if fa != fb {
+		for i, v := range []any{a, b} {
+			if f, ok := v.(float64); ok && math.IsInf(f, 0) { // beyond every integer, even one too large for a float
+				if (f > 0) == (i == 0) {
+					return 1
+				}
+				return -1
+			}
+		}
+		x, _ := bigFloat(a).Float64()
+		y, _ := bigFloat(b).Float64()
+		return big.NewFloat(x).Cmp(big.NewFloat(y))
 	}
 	return bigFloat(a).Cmp(bigFloat(b))
 }
