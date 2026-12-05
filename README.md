@@ -16,7 +16,7 @@ This module implements **JDogo spec 2.3.1**. It writes the same bytes as the [Py
 ## Install
 
 ```bash
-go get github.com/jdogo-dev/jdogo-go/v2
+go get github.com/jdogo-dev/jdogo-go/v3
 ```
 
 Go 1.22 or newer. No dependencies outside the standard library.
@@ -24,7 +24,7 @@ Go 1.22 or newer. No dependencies outside the standard library.
 ## Quick start
 
 ```go
-import "github.com/jdogo-dev/jdogo-go/v2"
+import "github.com/jdogo-dev/jdogo-go/v3"
 
 type Order struct {
 	ID     int     `json:"id"`
@@ -39,10 +39,10 @@ var back []Order
 err = jdogo.Unmarshal(text, &back) // back equals the original orders
 ```
 
-`Encode` accepts anything `encoding/json` can marshal; struct fields keep their declared order. To read without a target type, use `Read`:
+`Encode` accepts anything `encoding/json` can marshal; struct fields keep their declared order. To read without a target type, use `Decode`:
 
 ```go
-v, err := jdogo.Read(text)
+v, err := jdogo.Decode(text)
 for _, row := range v.([]any) {
 	order := row.(*jdogo.Object)
 	id, _ := order.Get("id") // int64(1001)
@@ -55,15 +55,18 @@ for _, row := range v.([]any) {
 |---|---|---|
 | `Encode(v)` | The compact document: column differences (`id+`), dictionaries (`status@a;b`), shared prefixes and suffixes (`email$@example.com`), constants (`n=42`), ditto marks (`^`). The default, lossless format. | 2.0, 2.3 |
 | `Encode(v, jdogo.WithTimeDeltas())` | The same, with columns of UTC timestamps stored as differences (`ts+t`, `ts+t3`). Readers on spec 2.1 reject them, so turn it on once every reader is on 2.2. | 2.2 |
-| `EncodeReadable(v)` | Readable JDogo: full keys and values, no differences or dictionaries; wide sparse rows as `@:` record lines. Larger, but easy to read in logs and prompts. `ForQuestion(q)` and `DenseRows()` match the other SDKs' prompt encoder. | 2.3 §3 |
-| `EncodeTyped(v)` | Typed JDogo: a line `!JDOGO/2 @doc`, then the compact document. | 2.0 §8 |
+| `Encode(v, jdogo.WithMode(jdogo.ModeReadable))` | Readable JDogo: full keys and values, no differences or dictionaries; wide sparse rows as `@:` record lines. Larger, but easy to read in logs and prompts. `EncodeReadable(v, ForQuestion(q))` and `DenseRows()` match the other SDKs' prompt encoder. | 2.3 §3 |
+| `Encode(v, jdogo.WithMode(jdogo.ModeTyped))` | Typed JDogo: a line `!JDOGO/2 @doc`, then the compact document. | 2.0 §8 |
 | `EncodeValue(v)` | One value on one line, readable on its own (a context value, a tool payload). | 2.1 §2 |
 
 | Function | Reads |
 |---|---|
-| `Read(text)` | The default reader (spec 2.1 §10): ignores a byte-order mark, reads typed JDogo and documents (which include any JSON), and falls back to the JDogo 1.x reader only when the text is not a valid document and carries a 1.x marker. |
-| `Decode(text)` | Documents and JSON only. |
-| `Unmarshal(text, &out)` | `Read`, then stores the result as `json.Unmarshal` would. |
+| `Decode(text)` | Everything, as in every JDogo SDK (spec 2.1 §10): ignores a byte-order mark, reads compact, readable and typed JDogo and any JSON, and falls back to the JDogo 1.x reader only when the text is not a valid document and carries a 1.x marker. |
+| `Unmarshal(text, &out)` | `Decode`, then stores the result as `json.Unmarshal` would. |
+
+The 3.0 names are the same in every JDogo SDK: `Encode` with a mode and `Decode`. `Read` and `EncodeTyped` still work but are deprecated until 3.1 (`Read` is now `Decode`). In 2.x `Decode` read documents and JSON only; it now also reads typed and 1.x text, and `Decode(text, jdogo.DocumentOnly())` keeps the 2.x behaviour.
+
+An invalid option (an unknown `Mode`, or `WithTimeDeltas` outside `ModeCompact`) returns an error wrapping `jdogo.ErrInvalidArgument`.
 
 Malformed text returns a `*jdogo.SyntaxError` with the byte offset; readers never invent values such as nulls for missing cells. Documents nested deeper than 64 levels or with more than 100,000 items in one list return a `*jdogo.LimitError` (change the limits with `WithMaxDepth` and `WithMaxCollection`). The encoders refuse values nested deeper than 64 levels, so they never write text a reader would reject.
 

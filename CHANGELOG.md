@@ -1,5 +1,16 @@
 # Changelog
 
+## v3.0.0 (unreleased)
+
+The 3.0 names, the same in every JDogo SDK. The format does not change: the bytes are those of 2.4.0 (spec 2.3.1).
+
+- **Module path `github.com/jdogo-dev/jdogo-go/v3`** (Go's rule for a major version). Change the import; nothing else is required.
+- **`Encode` takes a mode:** `Encode(v, WithMode(ModeReadable))`, `Encode(v, WithMode(ModeTyped))`; `ModeCompact` is the default. An unknown mode, or `WithTimeDeltas` outside `ModeCompact`, returns an error wrapping the new `ErrInvalidArgument`.
+- **`Decode` reads everything** (typed JDogo, documents, any JSON, and JDogo 1.x when the text carries a 1.x marker), as `Read` did and as `decode` does in every SDK. In 2.x it read documents and JSON only. `Unmarshal` uses it.
+- **`DocumentOnly()`** keeps 2.x `Decode`: documents and JSON only, typed and 1.x text are a `*SyntaxError`.
+- **Deprecated until 3.1:** `Read` (now `Decode`) and `EncodeTyped` (`Encode` with `ModeTyped`). `EncodeReadable` stays for its `ForQuestion` and `DenseRows` options.
+- Tests run the shared 3.0 API vectors (`spec/fixtures/api_vectors.json`, 56 cases).
+
 ## v2.4.0 (2026-12-05)
 
 First release, in step with JDogo 2.4.0 for Python and TypeScript and 2.4.1 for Java.

@@ -106,8 +106,8 @@ func TestConformanceRoundTrip(t *testing.T) {
 			t.Fatalf("%s: %v", id, err)
 		}
 		checkEqual(t, id, data, mustDecode(t, id, text))
-		typed, _ := EncodeTyped(data)
-		back, err := Read(typed)
+		typed, _ := Encode(data, WithMode(ModeTyped))
+		back, err := Decode(typed)
 		if err != nil {
 			t.Fatalf("%s: typed: %v", id, err)
 		}
@@ -197,7 +197,7 @@ func TestNumberVectors(t *testing.T) {
 func TestReadVectors(t *testing.T) {
 	for _, c := range cases(fixture(t, "read_vectors.json"), "cases") {
 		name := str(c, "name")
-		got, err := Read(str(c, "text"))
+		got, err := Decode(str(c, "text"))
 		if get(c, "expected") == "error" {
 			if err == nil {
 				t.Errorf("%s: want an error, got %v", name, got)
@@ -258,7 +258,7 @@ func TestReadEdgeCases(t *testing.T) {
 	}
 	for _, c := range all {
 		name := str(c, "name")
-		got, err := Read(str(c, "text"))
+		got, err := Decode(str(c, "text"))
 		if get(c, "error") == true {
 			if err == nil {
 				t.Errorf("%s: want an error, got %v", name, got)
@@ -293,7 +293,7 @@ func TestRoundTripVectors(t *testing.T) {
 			t.Errorf("%s: want %q, got %q (%v)", name, str(c, "expected"), text, err)
 			continue
 		}
-		back, err := Read(text)
+		back, err := Decode(text)
 		if err != nil {
 			t.Errorf("%s: read back: %v", name, err)
 			continue
@@ -301,7 +301,7 @@ func TestRoundTripVectors(t *testing.T) {
 		checkEqual(t, name+" (read back)", value, back)
 	}
 	for _, c := range cases(f, "decode") {
-		got, err := Read(str(c, "text"))
+		got, err := Decode(str(c, "text"))
 		if err != nil {
 			t.Errorf("%s: %v", str(c, "name"), err)
 			continue
