@@ -143,7 +143,8 @@ func TestValueHelpers(t *testing.T) {
 	}{
 		{5, 5.0, true}, {5, 5.5, false}, {big, 9223372036854775808.0, true}, {big, int64(math.MaxInt64), false},
 		{math.NaN(), math.NaN(), false}, {math.Inf(1), big, false}, {"1", 1, false}, {nil, nil, true},
-		{[]any{1, "x"}, []any{1.0, "x"}, true}, {NewObject("a", 1, "b", 2), NewObject("b", 2, "a", 1), false},
+		{[]any{1, "x"}, []any{1.0, "x"}, true}, {int64(100000000000001000), 100000000000001000.0, true},
+		{math.Inf(1), integerValue("1" + strings.Repeat("0", 400)), false}, {math.Inf(-1), int64(-5), false}, {NewObject("a", 1, "b", 2), NewObject("b", 2, "a", 1), false},
 	} {
 		if got := Equal(c.a, c.b); got != c.want {
 			t.Errorf("Equal(%v, %v) = %v", c.a, c.b, got)
