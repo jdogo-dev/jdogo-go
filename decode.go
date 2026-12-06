@@ -19,10 +19,17 @@ func (e *SyntaxError) Error() string {
 	return fmt.Sprintf("Invalid JDogo document at offset %d: %s", e.Offset, e.Msg)
 }
 
-// LimitError is returned when a document nests deeper or holds more items than the decoder allows.
+// Is makes errors.Is(err, ErrSyntax) and errors.Is(err, ErrJDogo) true for a *SyntaxError.
+func (e *SyntaxError) Is(target error) bool { return target == ErrSyntax || target == ErrJDogo }
+
+// LimitError is returned when a document nests deeper, holds more items or copies more text than the
+// decoder allows.
 type LimitError struct{ Msg string }
 
 func (e *LimitError) Error() string { return e.Msg }
+
+// Is makes errors.Is(err, ErrLimit) and errors.Is(err, ErrJDogo) true for a *LimitError.
+func (e *LimitError) Is(target error) bool { return target == ErrLimit || target == ErrJDogo }
 
 // The decoder panics with a *SyntaxError or *LimitError internally and recovers at the entry point, so
 // the parsing code reads like the other SDKs' and every failure comes back as an error.
@@ -32,6 +39,24 @@ type cursor struct {
 	depth         int
 	maxDepth      int
 	maxCollection int
+	maxExpansion  int64
+	expansion     int64
+}
+
+// copy counts a copied value (spec 2.3.2 rule 8.1) and fails past the expansion limit (rule 8.2).
+func (c *cursor) copy(size int) {
+	c.expansion += int64(size)
+	if c.expansion > c.maxExpansion {
+		panic(&LimitError{fmt.Sprintf("Maximum expansion exceeded: more than %d characters copied by constants, dictionaries, prefixes, suffixes and '^' cells", c.maxExpansion)})
+	}
+}
+
+// writtenSize is the length of s[start:end] without the spaces and tabs at its end (rule 8.1: text as written).
+func writtenSize(s string, start, end int) int {
+	for end > start && (s[end-1] == ' ' || s[end-1] == '\t') {
+		end--
+	}
+	return end - start
 }
 
 func (c *cursor) eof() bool  { return c.p >= len(c.s) }
@@ -381,21 +406,27 @@ func (c *cursor) parseSpec() *field {
 		c.expect('}')
 	case '=':
 		c.p++
-		v := c.parseValue(false, false)
+		c.skipWS(false)
+		start := c.p
+		v := c.parseValueRaw(false)
 		if v == absent {
 			c.fail("empty constant")
 		}
+		f.constSize = writtenSize(c.s, start, c.p)
+		c.skipWS(false)
 		f.kind, f.constVal = kindConst, v
 	case '@':
 		c.p++
 		f.kind = kindDict
 		for {
 			// Read like Java's readRaw: up to , ] } ; or the line end; ':' and brackets are text.
+			start := c.p
 			if c.at('"') {
 				f.dict = append(f.dict, c.parseQuoted())
 			} else {
 				f.dict = append(f.dict, c.parseValueToken(false))
 			}
+			f.dictSizes = append(f.dictSizes, writtenSize(c.s, start, c.p))
 			if !c.at(';') {
 				break
 			}
@@ -438,7 +469,9 @@ func (c *cursor) parseModifiers(f *field) {
 		f.kind = kindAffix
 		var val string
 		if c.at('"') {
+			start := c.p
 			val = c.parseQuoted()
+			f.affixSize += c.p - start
 		} else {
 			stop := "+,}\n\r;^"
 			if mod == '^' {
@@ -449,6 +482,7 @@ func (c *cursor) parseModifiers(f *field) {
 				c.p++
 			}
 			val = trimSpaceTab(c.s[start:c.p])
+			f.affixSize += len(val)
 		}
 		if mod == '^' {
 			f.prefix = val
@@ -468,6 +502,7 @@ func (c *cursor) atCellEnd() bool {
 func (c *cursor) parseFields(fields []*field, target *Object, started *bool, inWrap bool) {
 	for _, f := range fields {
 		if f.kind == kindConst {
+			c.copy(f.constSize)
 			target.Set(f.name, copyValue(f.constVal)) // each row gets its own copy of a list or object
 			continue
 		}
@@ -564,12 +599,14 @@ func (c *cursor) parseLeaf(f *field, inWrap bool) any {
 		if err != nil || !isAllDigits(tok) || idx >= len(f.dict) {
 			c.fail("dictionary index out of range: %q", tok) // an error, not a value, as in Java
 		}
+		c.copy(f.dictSizes[idx])
 		return f.dict[idx]
 	case kindAffix:
 		if c.at('~') {
 			c.p++
 			return nil
 		}
+		c.copy(f.affixSize)
 		if f.delta {
 			return f.prefix + strconv.FormatInt(c.runningValue(f, inWrap), 10) + f.suffix
 		}
@@ -598,12 +635,15 @@ func (c *cursor) parseLeaf(f *field, inWrap bool) any {
 		}
 		if q >= len(c.s) || strings.IndexByte(",]};\n\r", c.s[q]) >= 0 {
 			c.p++
+			c.copy(f.prevSize)
 			return copyValue(f.prevVal)
 		}
 	}
+	start := c.p
 	v := c.parseValueRaw(inWrap) // parseFields has skipped the spaces before the cell
 	if v != absent {
 		f.prevVal = v
+		f.prevSize = writtenSize(c.s, start, c.p)
 		c.skipWS(false)
 	}
 	return v
@@ -753,7 +793,7 @@ func (c *cursor) decodeHybrid() []any {
 
 // ------------------------------------------------------------------ documents
 
-func decodeDocument(text string, maxDepth, maxCollection int) (result any, err error) {
+func decodeDocument(text string, maxDepth, maxCollection int, maxExpansion int64) (result any, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			switch e := r.(type) {
@@ -771,7 +811,7 @@ func decodeDocument(text string, maxDepth, maxCollection int) (result any, err e
 	if strings.Trim(s, " \t\r\n") == "" {
 		return nil, nil // empty or whitespace-only text reads as null
 	}
-	c := &cursor{s: s, maxDepth: maxDepth, maxCollection: maxCollection}
+	c := &cursor{s: s, maxDepth: maxDepth, maxCollection: maxCollection, maxExpansion: maxExpansion}
 	if !startsWithHeader(s) {
 		v := c.parseValue(false, true)
 		if v == absent {
