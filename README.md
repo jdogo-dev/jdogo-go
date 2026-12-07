@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="https://pkg.go.dev/github.com/jdogo-dev/jdogo-go/v3"><img src="https://pkg.go.dev/badge/github.com/jdogo-dev/jdogo-go/v3.svg" alt="Go Reference"></a>
+  <a href="https://pkg.go.dev/github.com/jdogo-dev/jdogo-go/v3"><img src="https://img.shields.io/badge/pkg.go.dev-v3.0.1-00add8?style=flat-square&logo=go&logoColor=white" alt="Go Reference"></a>
   <a href="https://github.com/jdogo-dev/jdogo-spec"><img src="https://img.shields.io/badge/spec-2.3.2-0f172a?style=flat-square" alt="Spec 2.3.2"></a>
   <a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/license-Apache--2.0-10b981?style=flat-square" alt="Apache-2.0"></a>
   <a href="https://jdogo.dev/docs/sdk/go"><img src="https://img.shields.io/badge/docs-jdogo.dev-f5b700?style=flat-square" alt="Docs"></a>
