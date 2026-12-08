@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.0.2 (2026-12-08)
+
+Spec 2.3.2. No output changes: every document is written with the same bytes as 3.0.1.
+
+- **Go 1.26 or later** (`go 1.26` in `go.mod`, was 1.22): the oldest Go the Go team still supports. With Go 1.21 or later, an older `go` command downloads the toolchain by itself; with `GOTOOLCHAIN=local` it needs Go 1.26. CI runs Go 1.26 and 1.27.
+- Tests run the shared vectors of spec commit `89e5317` (6 new API cases).
+
 ## v3.0.1 (2026-12-06)
 
 Spec 2.3.2. No output changes: every document is written with the same bytes as v3.0.0.
