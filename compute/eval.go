@@ -806,7 +806,8 @@ func evaluateGroupBy(g *groupBy, c cond, matching []any, done func(any) Result) 
 		if g.agg.name == "count" {
 			score = float64(len(rows))
 		} else {
-			var vals []float64
+			var vals []any
+			finite := true
 			for _, r := range rows {
 				for _, v := range aggregateValues(r, g.agg.path, c) {
 					if v == nil {
@@ -815,21 +816,32 @@ func evaluateGroupBy(g *groupBy, c cond, matching []any, done func(any) Result) 
 					if !isNum(v) {
 						return failResult(fmt.Sprintf("Non-numeric value in %s: %s", g.agg.name, pyStr(v)))
 					}
-					vals = append(vals, toFloat(v))
+					vals = append(vals, v)
+					finite = finite && !nonFinite(v)
 				}
 			}
-			if len(vals) == 0 {
+			switch {
+			case len(vals) == 0:
 				if g.agg.name != "sum" {
 					continue // an average of nothing: the group has no score
 				}
 				score = 0
-			} else {
+			case !finite:
 				for _, v := range vals {
-					score += v
+					score += toFloat(v)
 				}
 				if g.agg.name == "avg" {
 					score /= float64(len(vals))
 				}
+			case g.agg.name == "avg":
+				score = exactAvg(vals)
+			default:
+				// the exact total, rounded once: groups rank by the totals they report
+				total := new(big.Rat)
+				for _, v := range vals {
+					total.Add(total, asWritten(v))
+				}
+				score, _ = total.Float64()
 			}
 		}
 		scores = append(scores, groupScore{score, gi, keys[gi]})
@@ -866,11 +878,11 @@ func evaluateGroupBy(g *groupBy, c cond, matching []any, done func(any) Result) 
 	}
 	if g.limit > 1 {
 		ordered := byScore(g.order == "top")
-		if len(ordered) > g.limit && math.Abs(ordered[g.limit-1].score-ordered[g.limit].score) < 1e-9 {
+		if len(ordered) > g.limit && ordered[g.limit-1].score == ordered[g.limit].score {
 			cut := ordered[g.limit-1].score
 			var tied []string
 			for _, s := range ordered {
-				if math.Abs(s.score-cut) < 1e-9 {
+				if s.score == cut {
 					tied = append(tied, pyStr(s.key))
 				}
 			}
@@ -888,7 +900,7 @@ func evaluateGroupBy(g *groupBy, c cond, matching []any, done func(any) Result) 
 	win := ordered[0].score
 	var tied []groupScore
 	for _, s := range ordered {
-		if math.Abs(s.score-win) < 1e-9 {
+		if s.score == win {
 			tied = append(tied, s)
 		}
 	}

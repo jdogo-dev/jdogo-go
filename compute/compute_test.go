@@ -68,6 +68,28 @@ func TestExactSumResultTypes(t *testing.T) {
 	}
 }
 
+// Group scores are exact totals: A's 1e14 + 0.001 - 1e14 is 0.001, more than B's 0.0005.
+func TestGroupByRanksExactTotals(t *testing.T) {
+	rows := []any{
+		jdogo.NewObject("team", "A", "v", int64(100000000000000)),
+		jdogo.NewObject("team", "A", "v", 0.001),
+		jdogo.NewObject("team", "A", "v", int64(-100000000000000)),
+		jdogo.NewObject("team", "B", "v", 0.0005),
+	}
+	if res := Run("top group by team with sum(v)", rows); res.Value != "A" {
+		t.Errorf("top: got %+v, want A", res)
+	}
+	if res := Run("bottom group by team with sum(v)", rows); res.Value != "B" {
+		t.Errorf("bottom: got %+v, want B", res)
+	}
+	if got := Verify(`sum(v) where team = "A"`, rows, 0.001); got != "passed" {
+		t.Errorf("Verify 0.001: got %q, want passed", got)
+	}
+	if got := Verify(`sum(v) where team = "A"`, rows, 0.0); !strings.HasPrefix(got, "mismatch") {
+		t.Errorf("Verify 0: got %q, want mismatch", got)
+	}
+}
+
 func TestGoNativeData(t *testing.T) {
 	type order struct {
 		ID     string  `json:"id"`
