@@ -110,14 +110,22 @@ func holds(c cond, row any) bool {
 	return false
 }
 
-// fsum adds floats exactly and rounds once, as Python's math.fsum.
-func fsum(values []float64) float64 {
+// writtenTotal adds the values as the decimals they print as (0.001 + 1e14 - 1e14 is 0.001), apart from
+// Run's exact sum.
+func writtenTotal(values []any) *big.Rat {
 	total := new(big.Rat)
 	for _, v := range values {
-		total.Add(total, new(big.Rat).SetFloat64(v))
+		switch x := v.(type) {
+		case int64:
+			total.Add(total, new(big.Rat).SetInt64(x))
+		case *big.Int:
+			total.Add(total, new(big.Rat).SetInt(x))
+		default:
+			r, _ := new(big.Rat).SetString(strconv.FormatFloat(toFloat(v), 'g', -1, 64))
+			total.Add(total, r)
+		}
 	}
-	f, _ := total.Float64()
-	return f
+	return total
 }
 
 func recompute(q *query, data []any) any {
@@ -204,10 +212,6 @@ func recompute(q *query, data []any) any {
 			skip("value out of range")
 		}
 	}
-	floats := make([]float64, len(values))
-	for i, v := range values {
-		floats[i] = toFloat(v)
-	}
 	if a.name == "sum" {
 		// whole numbers are recounted exactly (a float whole number as the integer it prints as), so a
 		// total past 2^53 cannot agree with a rounded one
@@ -225,18 +229,17 @@ func recompute(q *query, data []any) any {
 			}
 			return intValue(total)
 		}
-		return fsum(floats)
+		f, _ := writtenTotal(values).Float64()
+		return f
 	}
 	if len(values) == 0 {
 		return nil
 	}
 	switch a.name {
 	case "avg":
-		parts := make([]float64, len(floats))
-		for i, f := range floats {
-			parts[i] = f / float64(len(floats)) // divide first: no overflow
-		}
-		return fsum(parts)
+		total := writtenTotal(values)
+		f, _ := total.Quo(total, new(big.Rat).SetInt64(int64(len(values)))).Float64()
+		return f
 	case "min", "max":
 		best := values[0]
 		for _, v := range values[1:] {
