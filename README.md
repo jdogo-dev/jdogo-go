@@ -128,6 +128,8 @@ if ok {
 
 Sums are exact (0.1 + 0.2 is 0.3, totals past 2^53 keep every digit). The grammar, results and schema card match the Python, TypeScript and Java SDKs.
 
+`compute.FormatFullPrompt(question, rows)` puts the data itself in the prompt, as readable JDogo, instead of the schema card (the `full` view of the other SDKs): more input tokens, but the model sees the values.
+
 <details>
 <summary><strong>Values and type mapping</strong></summary>
 
