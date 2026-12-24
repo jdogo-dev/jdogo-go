@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **New package `github.com/jdogo-dev/jdogo-go/v3/compute`**: exact answers to counting and aggregate questions, ported from the Python, TypeScript and Java SDKs. A model writes a short expression from a schema card (`count where status = "SHIPPED"`, `sum(total) where customer.city = "Berlin"`, `top 3 group by dept with avg(salary)`) and `compute.Run` evaluates it over the data; model text is never executed. `compute.Verify` recomputes the answer with a second, simpler evaluator and returns `passed`, `mismatch: ...` or `not checked: ...`, so a wrong answer is caught. Also `SchemaCard`, `FormatPrompt`, `FormatRoutingPrompt`, `ParseAnswer`, `Question`, `IsNeedRows`, `IsGroupByQuery` and the `Instruction` and `RoutingInstruction` texts. This module has no `ask()`, so compute is its own package: call your model between `FormatPrompt` and `Run`.
+- **Exact sums:** `sum` adds each value as the decimal it is written as, so whole totals past 2^53 are exact and 0.1 + 0.2 is 0.3. The result is a number when it holds the total exactly (`int64`, `*big.Int` or `float64`), else the exact digits as a string (`"10000000000000000.5"`). `avg` divides the exact total, `median` takes the midpoint without overflow, and an infinite or NaN value in an aggregate is an error that says "out of range". `Verify` recounts whole sums exactly, so a rounded total is a mismatch.
+- Tests run the shared vectors of spec commit `abe7adc`: all 210 compute cases (`spec/fixtures/compute_vectors.json`) and the instruction texts.
+
 ## v3.0.2 (2026-12-08)
 
 Spec 2.3.2. No output changes: every document is written with the same bytes as 3.0.1.

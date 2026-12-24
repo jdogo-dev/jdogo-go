@@ -109,7 +109,24 @@ Full API, error types, and cross-language notes: **[jdogo.dev/docs/sdk/go](https
 
 ## Not in this release
 
-This module is the codec. The AI helpers of the other SDKs (`ask()` and compute, the prompt builder and its instructions, the optimizer, MCP, context sync), the streaming reader and writer, and writing JDogo 1.x text are not included.
+This module is the codec plus compute (below). The other AI helpers of the other SDKs (`ask()`, the prompt builder, the optimizer, MCP, context sync), the streaming reader and writer, and writing JDogo 1.x text are not included.
+
+### Compute: exact aggregates
+
+Package `compute` answers counting and aggregate questions exactly: the model writes a one-line expression from a schema card, and Go evaluates it. Model text is never executed, and `Verify` recounts the answer independently.
+
+```go
+import "github.com/jdogo-dev/jdogo-go/v3/compute"
+
+prompt := compute.FormatPrompt("How many orders shipped to Berlin?", rows) // send this to your model
+expr, ok := compute.ParseAnswer(reply)                                     // count where city = "Berlin"
+if ok {
+	res := compute.Run(expr, rows) // res.Value: int64(2); res.Error explains a bad expression
+	fmt.Println(res.Value, compute.Verify(expr, rows, res.Value)) // 2 passed
+}
+```
+
+Sums are exact (0.1 + 0.2 is 0.3, totals past 2^53 keep every digit). The grammar, results and schema card match the Python, TypeScript and Java SDKs.
 
 <details>
 <summary><strong>Values and type mapping</strong></summary>
